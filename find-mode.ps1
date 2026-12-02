@@ -3,9 +3,10 @@
 #Requires -RunAsAdministrator
 param([switch]$Pause)
 $ErrorActionPreference = 'Stop'
-Start-Transcript "$env:TEMP\goodbyedpi-find-mode.log" -Force | Out-Null
+$dir = "$env:ProgramFiles\GoodbyeDPI"
+Start-Transcript "$dir\find-mode.log" -Force | Out-Null   # yonetici-only klasor; kullanicinin yazabildigi TEMP'e degil
 try {
-    $exe = "$env:ProgramFiles\GoodbyeDPI\goodbyedpi.exe"
+    $exe = "$dir\goodbyedpi.exe"
     $dns = '--dns-addr 77.88.8.8 --dns-port 1253 --dnsv6-addr 2a02:6b8::feed:0ff --dnsv6-port 1253'
     # Sira: once resmi/yaygin modlar, sonra daha agresif hileler.
     $modes = '-9', '-5', '-5 --set-ttl 5', '-5 --set-ttl 3', '-9 --set-ttl 5', '-9 --set-ttl 3',

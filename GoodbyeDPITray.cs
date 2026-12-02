@@ -109,9 +109,11 @@ static class Program
     static void FindMode()
     {
         string script = Path.Combine(Path.GetDirectoryName(Application.ExecutablePath), "find-mode.ps1");
+        // Tam yol: kısa ad, çalışma klasörüne konmuş sahte bir powershell.exe'yi yönetici olarak çalıştırabilirdi.
+        string ps = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe");
         try
         {
-            Process.Start(new ProcessStartInfo("powershell.exe",
+            Process.Start(new ProcessStartInfo(ps,
                 "-NoProfile -ExecutionPolicy Bypass -File \"" + script + "\" -Pause") { Verb = "runas" });
         }
         catch (Win32Exception) { } // UAC'de "Hayır" dendi

@@ -7,38 +7,45 @@ $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdenti
 if (-not $admin) {
     $a = "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`" -Pause"
     if ($DpiArgs) { $a += " -DpiArgs `"$DpiArgs`"" }
-    try { Start-Process powershell.exe -Verb RunAs -ArgumentList $a } catch { Write-Host 'Yonetici izni verilmedi, kurulum yapilmadi.'; exit 1 }
+    try { Start-Process "$PSHOME\powershell.exe" -Verb RunAs -ArgumentList $a } catch { Write-Host 'Yonetici izni verilmedi, kurulum yapilmadi.'; exit 1 }
     exit
 }
 
 $ErrorActionPreference = 'Stop'
-$ProgressPreference = 'SilentlyContinue'
-Start-Transcript "$env:TEMP\goodbyedpi-install.log" -Force | Out-Null
 # Sadece resmi surum. GoodbyeDPI hash yayinlamadigi icin SHA256, resmi surumden indirilen dosyadan alinip buraya sabitlendi.
 $pkg    = 'goodbyedpi-0.2.3rc3-2'
 $zipUrl = "https://github.com/ValdikSS/GoodbyeDPI/releases/download/0.2.3rc3/$pkg.zip"
 $zipSha = '37F96B32D050DADCC930A639EBA68E1CCD57ED5C04A5F77DFCA908F01905A4C5'
-# Sadece yoneticinin yazabildigi yer: servis SYSTEM olarak calistigi icin exe'yi kimse degistirememeli.
+# Her sey (loglar dahil) sadece yoneticinin yazabildigi klasorde. Servis SYSTEM olarak calisiyor; yonetici olarak
+# kullanicinin yazabildigi bir yere (TEMP gibi) yazmak, dosya degistirme ve symlink saldirilarina kapi acar.
 $dst  = "$env:ProgramFiles\GoodbyeDPI"
 $tray = "$dst\GoodbyeDPITray.exe"
 $uninstallKey = 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\GoodbyeDPITray'
+New-Item -ItemType Directory -Force $dst | Out-Null
+Start-Transcript "$dst\install.log" -Force | Out-Null
 
 try {
     if ($env:PROCESSOR_ARCHITECTURE -ne 'AMD64') { throw 'Sadece 64-bit (x64) Windows destekleniyor.' }
     Stop-Process -Name GoodbyeDPITray -ErrorAction SilentlyContinue
     Stop-Service GoodbyeDPI -ErrorAction SilentlyContinue
-    New-Item -ItemType Directory -Force $dst | Out-Null
+    sc.exe stop WinDivert | Out-Null   # surucu yukluyse WinDivert64.sys kilitli kalir, uzerine yazilamaz
 
     Write-Host 'GoodbyeDPI resmi GitHub surumunden indiriliyor...'
-    $tmp = Join-Path $env:TEMP ('goodbyedpi-' + [guid]::NewGuid())
-    New-Item -ItemType Directory $tmp | Out-Null
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-    Invoke-WebRequest $zipUrl -OutFile "$tmp\$pkg.zip" -UseBasicParsing
-    $sha = (Get-FileHash "$tmp\$pkg.zip" -Algorithm SHA256).Hash
+    # Diske ara dosya yok: hash'i dogrulanan baytlar, ayni baytlardan dogrudan $dst'ye acilir.
+    $bytes = (New-Object Net.WebClient).DownloadData($zipUrl)
+    $sha = -join ([Security.Cryptography.SHA256]::Create().ComputeHash($bytes) | ForEach-Object { $_.ToString('X2') })
     if ($sha -ne $zipSha) { throw "Indirilen dosya beklenen dosya degil (SHA256 $sha). Kurulum durduruldu." }
-    Expand-Archive "$tmp\$pkg.zip" $tmp
-    Copy-Item "$tmp\$pkg\x86_64\*" $dst -Force
-    Remove-Item $tmp -Recurse -Force
+    Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+    $zip = New-Object IO.Compression.ZipArchive (New-Object IO.MemoryStream (, $bytes))
+    $n = 0
+    foreach ($e in $zip.Entries) {
+        if ($e.FullName.Replace('\', '/') -like "$pkg/x86_64/?*") {
+            [IO.Compression.ZipFileExtensions]::ExtractToFile($e, "$dst\$($e.Name)", $true); $n++
+        }
+    }
+    $zip.Dispose()
+    if ($n -ne 3) { throw "Pakette beklenen dosyalar bulunamadi ($n/3)." }
     Copy-Item "$PSScriptRoot\find-mode.ps1", "$PSScriptRoot\uninstall.ps1" $dst -Force
 
     Write-Host 'Tray simgesi kaynak koddan derleniyor...'
@@ -69,13 +76,13 @@ try {
     New-Item $uninstallKey -Force | Out-Null
     Set-ItemProperty $uninstallKey DisplayName 'GoodbyeDPI Tray'
     Set-ItemProperty $uninstallKey DisplayIcon $tray
-    Set-ItemProperty $uninstallKey UninstallString "powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$dst\uninstall.ps1`""
+    Set-ItemProperty $uninstallKey UninstallString "`"$PSHOME\powershell.exe`" -NoProfile -ExecutionPolicy Bypass -File `"$dst\uninstall.ps1`""
     Set-ItemProperty $uninstallKey NoModify 1 -Type DWord
     Set-ItemProperty $uninstallKey NoRepair 1 -Type DWord
 
     if (-not $DpiArgs) { & "$dst\find-mode.ps1" }
 
-    Start-Process explorer.exe "`"$tray`""   # explorer uzerinden: simge yonetici olarak degil, normal kullanici olarak calissin
+    Start-Process "$env:WINDIR\explorer.exe" "`"$tray`""   # explorer uzerinden: simge yonetici olarak degil, normal kullanici olarak calissin
     Write-Host "`nKURULUM TAMAM. Sag alttaki ^ panelindeki D simgesine tikla > Ac." -ForegroundColor Green
 }
 catch { Write-Host "`nHATA: $_" -ForegroundColor Red; $failed = $true }

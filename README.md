@@ -19,7 +19,7 @@ Türkiye'de engelli olan **Discord**'a girebilmek için [GoodbyeDPI](https://git
 
 Operatör engelleme yöntemini değiştirmiş olabilir. Simgeye tıkla, **Discord açılmıyorsa: ayarı yeniden bul**'u seç. Araç GoodbyeDPI modlarını sırayla dener ve çalışanı kaydeder.
 
-Bu da işe yaramazsa Issues'a yaz. Mesajına operatörünü ve `%TEMP%\goodbyedpi-install.log` ile `%TEMP%\goodbyedpi-find-mode.log` dosyalarını ekle.
+Bu da işe yaramazsa Issues'a yaz. Mesajına operatörünü ve `C:\Program Files\GoodbyeDPI` içindeki `install.log` ile `find-mode.log` dosyalarını ekle.
 
 ## Kaldırma
 
